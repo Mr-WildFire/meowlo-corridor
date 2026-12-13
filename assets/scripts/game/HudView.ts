@@ -1,5 +1,6 @@
 import {
     Color,
+    copyTextToClipboard,
     EventMouse,
     EventTouch,
     Graphics,
@@ -8,6 +9,7 @@ import {
     resources,
     Sprite,
     SpriteFrame,
+    sys,
     UITransform,
     Vec3,
 } from 'cc';
@@ -53,6 +55,7 @@ export class HudView {
     private readonly timerLabel: Label;
     private readonly stepLabel: Label;
     private readonly seedLabel: Label;
+    private lastSeedTap = 0;
     private readonly toastNode: Node;
     private readonly toastLabel: Label;
     private readonly tutorialNode: Node;
@@ -110,6 +113,30 @@ export class HudView {
         // Seed/level/size at 20px; the countdown already carries the time limit.
         this.seedLabel.fontSize = 20;
         this.seedLabel.lineHeight = 23;
+        const copySeed = (event: EventTouch | EventMouse): void => {
+            event.propagationStopped = true;
+            const now = Date.now();
+            if (now - this.lastSeedTap > 420) {
+                this.lastSeedTap = now;
+                return;
+            }
+            this.lastSeedTap = 0;
+            const match = this.seedLabel.string.match(/\d{5,}/);
+            const text = match ? match[0] : this.seedLabel.string;
+            try {
+                copyTextToClipboard(text);
+                this.toast(locale.t('hud.seedCopied'), 1.4);
+            } catch {
+                this.toast(locale.t('hud.seedCopied'), 1.4);
+            }
+        };
+        // Desktop mouse and native touch are separate streams; registering both
+        // would make one click look like a double-click.
+        if (sys.isBrowser) {
+            this.seedLabel.node.on(Node.EventType.MOUSE_UP, copySeed, this);
+        } else {
+            this.seedLabel.node.on(Node.EventType.TOUCH_END, copySeed, this);
+        }
 
         this.addHudSprite(bar, 'HudIconTrack', 'art/ui/hud/hud_icon_track/spriteFrame', -700, 0, 44, 44);
         this.addHudSprite(bar, 'HudIconTime', 'art/ui/hud/hud_icon_time/spriteFrame', -320, 0, 44, 44);

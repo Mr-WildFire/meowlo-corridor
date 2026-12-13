@@ -1,6 +1,7 @@
 import { ItemType } from './DemoTypes';
 
-export type Difficulty = 'easy' | 'normal' | 'hard';
+export type Difficulty = 'easy' | 'normal' | 'hard' | 'custom';
+export type MusicDifficulty = 'easy' | 'normal' | 'hard';
 
 export interface LevelConfig {
     id: Difficulty;
@@ -81,6 +82,28 @@ export const LEVELS: Record<Difficulty, LevelConfig> = {
             wine: 1,
             catStrip: 2,
             sewer: 2,
+            fish: 1,
+            yarn: 1,
+            feather: 1,
+        },
+    },
+    custom: {
+        id: 'custom',
+        label: '自定义',
+        subtitle: '自己决定回廊的样子',
+        cols: 15,
+        rows: 19,
+        fragments: 4,
+        timeLimit: 420,
+        braid: 0.04,
+        exitMin: 4,
+        exitMax: 6,
+        itemCounts: {
+            butterfly: 1,
+            firefly: 1,
+            wine: 1,
+            catStrip: 1,
+            sewer: 1,
             fish: 1,
             yarn: 1,
             feather: 1,

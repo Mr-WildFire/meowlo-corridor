@@ -31,9 +31,10 @@ import { FinaleView } from './FinaleView';
 import { FogView } from './FogView';
 import { GuideView } from './GuideView';
 import { InputRouter } from './InputRouter';
-import { Difficulty, LEVELS, LevelConfig, TUTORIAL_LEVEL } from './LevelConfig';
+import { Difficulty, LEVELS, LevelConfig, MusicDifficulty, TUTORIAL_LEVEL } from './LevelConfig';
 import { TutorialIntroView } from './TutorialIntroView';
 import { MenuView } from './MenuView';
+import { CustomMenuView, CustomOptions } from './CustomMenuView';
 import { UiFonts } from './UiFonts';
 import { SettingsView } from './SettingsView';
 import { makeNode, posKey } from './UiKit';
@@ -63,7 +64,10 @@ export class DemoGame extends Component {
     private itemContext!: ItemContext;
     private difficulty: Difficulty = 'normal';
     private level: LevelConfig = LEVELS.normal;
+    private songKey: MusicDifficulty = 'normal';
+    private seedOverride: number | null = null;
     private menu: MenuView | null = null;
+    private customMenu: CustomMenuView | null = null;
     private tutorialIntro: TutorialIntroView | null = null;
     private tutorialMode = false;
     private tutorialGoalShown = false;
@@ -112,6 +116,7 @@ export class DemoGame extends Component {
     private settingsWasPlaying = false;
     private finaleView: FinaleView | null = null;
     private menuBuildToken = 0;
+    private customMenuToken = 0;
 
     onLoad(): void {
         // Fixed landscape stage. The world camera follows the cat; UI is fixed.
@@ -253,6 +258,9 @@ export class DemoGame extends Component {
         }
         this.tutorialIntro?.dispose();
         this.tutorialIntro = null;
+        this.customMenuToken++;
+        this.customMenu?.dispose();
+        this.customMenu = null;
         this.tutorialMode = false;
         this.state = 'menu';
         this.finale = false;
@@ -276,6 +284,7 @@ export class DemoGame extends Component {
                 this.screenH,
                 this.progress.allBest(),
                 (difficulty) => this.startLevel(difficulty),
+                () => this.openCustomMenu(),
                 () => this.openSettings(),
             );
         }, 0.12);
@@ -285,10 +294,75 @@ export class DemoGame extends Component {
         this.sfx?.click();
         this.difficulty = difficulty;
         this.level = LEVELS[difficulty];
+        this.songKey = difficulty === 'custom' ? 'normal' : difficulty;
+        this.seedOverride = null;
         if (this.menu) {
             this.menu.dispose();
             this.menu = null;
         }
+        this.build();
+    }
+
+    private openCustomMenu(): void {
+        this.sfx?.click();
+        if (this.menu) {
+            this.menu.dispose();
+            this.menu = null;
+        }
+        this.customMenu?.dispose();
+        this.customMenu = null;
+        // Delay the custom panel past the original card mouse-up. Creating it
+        // immediately would let that same click hit the song row and open the
+        // dropdown as soon as the screen appears.
+        const token = ++this.customMenuToken;
+        this.scheduleOnce(() => {
+            if (token !== this.customMenuToken || this.state !== 'menu' || this.menu) return;
+            this.customMenu = new CustomMenuView(
+                this.node,
+                this.screenW,
+                this.screenH,
+                (options) => this.startCustomLevel(options),
+                () => this.openMenu(),
+            );
+        }, 0.14);
+    }
+
+    private startCustomLevel(options: CustomOptions): void {
+        this.sfx?.click();
+        this.difficulty = 'custom';
+        const cols = Math.max(7, Math.min(31, options.cols));
+        const rows = Math.max(7, Math.min(31, options.rows));
+        const fragments = Math.max(3, Math.min(6, options.fragments));
+        const types: Array<keyof LevelConfig['itemCounts']> = [
+            'butterfly', 'firefly', 'wine', 'catStrip', 'sewer', 'fish', 'yarn', 'feather',
+        ];
+        const itemCounts: LevelConfig['itemCounts'] = {};
+        for (let i = 0; i < options.itemCount; i++) {
+            const key = types[i % types.length];
+            itemCounts[key] = (itemCounts[key] ?? 0) + 1;
+        }
+        const timeLimit = Math.max(180, Math.min(1500, Math.round(cols * rows * 1.65 + fragments * 40)));
+        this.level = {
+            id: 'custom',
+            label: '自定义',
+            subtitle: '自己决定回廊的样子',
+            cols,
+            rows,
+            fragments,
+            timeLimit,
+            braid: 0.04,
+            exitMin: Math.max(3, Math.floor(Math.min(cols, rows) * 0.35)),
+            exitMax: Math.max(4, Math.floor(Math.min(cols, rows) * 0.6)),
+            itemCounts,
+        };
+        this.seedOverride = options.seedMode === 'fixed'
+            ? options.seed
+            : 1000000000 + Math.floor(Math.random() * 3000000000);
+        this.songKey = options.song === 'random'
+            ? (['easy', 'normal', 'hard'] as MusicDifficulty[])[Math.floor(Math.random() * 3)]
+            : options.song;
+        this.customMenu?.dispose();
+        this.customMenu = null;
         this.build();
     }
 
@@ -300,6 +374,8 @@ export class DemoGame extends Component {
         this.finaleView = null;
         this.tutorialIntro?.dispose();
         this.tutorialIntro = null;
+        this.customMenu?.dispose();
+        this.customMenu = null;
         this.fog?.dispose();
         this.guide?.dispose();
         if (this.menu) this.menu.dispose();
@@ -376,7 +452,7 @@ export class DemoGame extends Component {
 
         this.screenW = 1920;
         this.screenH = 1080;
-        this.seed = nowSeed();
+        this.seed = this.seedOverride ?? nowSeed();
         this.rng = new Rng(this.seed);
         // Separate RNG stream so random stem order cannot change maze layout.
         const trackRng = new Rng((this.seed ^ 0x9e3779b9) >>> 0);
@@ -463,7 +539,7 @@ export class DemoGame extends Component {
         this.refreshGuide();
         this.refreshHud();
         this.hud.toast(locale.t('game.fragmentHint', { n: this.level.fragments }), 3.2);
-        void this.music.loadSong(this.difficulty);
+        void this.music.loadSong(this.songKey);
     }
 
     private placeFragments(occupied: Set<string>): void {
@@ -996,7 +1072,9 @@ export class DemoGame extends Component {
 
         const ratio = this.timeLeft / this.level.timeLimit;
         const stars = ratio >= 0.4 ? 3 : ratio >= 0.15 ? 2 : 1;
-        const newBest = this.progress.submitWin(this.level.id, stars, this.elapsed);
+        const newBest = this.level.id === 'custom'
+            ? false
+            : this.progress.submitWin(this.level.id, stars, this.elapsed);
 
         this.hud.showOverlay(
             locale.t('game.winTitle'),

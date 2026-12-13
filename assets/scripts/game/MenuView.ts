@@ -1,4 +1,4 @@
-﻿import { Color, EventMouse, EventTouch, Graphics, Node, resources, Sprite, SpriteFrame, UITransform } from 'cc';
+import { Color, EventMouse, EventTouch, Graphics, Node, resources, Sprite, SpriteFrame, UITransform } from 'cc';
 import { locale } from '../core/Locale';
 import type { BestRecord } from '../core/ProgressStore';
 import { DIFFICULTY_ORDER, Difficulty, LEVELS, LevelConfig } from './LevelConfig';
@@ -17,6 +17,7 @@ export class MenuView {
         private readonly screenH: number,
         private readonly best: Partial<Record<Difficulty, BestRecord>>,
         private readonly onSelect: (difficulty: Difficulty) => void,
+        private readonly onCustom: () => void,
         private readonly onSettings: () => void,
     ) {
         this.root = makeNode('MenuRoot', parent, 0, 0, screenW, screenH);
@@ -45,18 +46,19 @@ export class MenuView {
         // Keep the illustrated corridor visible at the edges, but give the
         // three difficulty cards a quiet, opaque column so the cat/record
         // do not show through the text.
-        const panel = makeNode('MenuPanel', this.root, 0, -50, 560, 480);
+        const panel = makeNode('MenuPanel', this.root, 0, -50, 560, 620);
         const panelG = panel.addComponent(Graphics);
         panelG.fillColor = new Color(12, 9, 18, 210);
         panelG.strokeColor = new Color(216, 178, 122, 90);
         panelG.lineWidth = 1;
-        panelG.roundRect(-280, -240, 560, 480, 24);
+        panelG.roundRect(-280, -310, 560, 620, 24);
         panelG.fill();
         panelG.stroke();
 
         DIFFICULTY_ORDER.forEach((id, index) => {
-            this.addButton(LEVELS[id], 80 - index * 132);
+            this.addButton(LEVELS[id], 105 - index * 125);
         });
+        this.addCustomButton(-270);
 
         const hintBg = makeNode('MenuHintBg', this.root, 0, -screenH * 0.5 + 90, 820, 42);
         const hintG = hintBg.addComponent(Graphics);
@@ -90,6 +92,49 @@ export class MenuView {
         };
         settings.on(Node.EventType.TOUCH_END, settingsPress, this);
         settings.on(Node.EventType.MOUSE_UP, settingsPress, this);
+    }
+
+    private addCustomButton(y: number): void {
+        const node = makeNode('MenuCustom', this.root, 0, y, 520, 112);
+        const g = node.addComponent(Graphics);
+        g.fillColor = new Color(30, 23, 42, 252);
+        g.strokeColor = Theme.cyan;
+        g.lineWidth = 2;
+        g.roundRect(-260, -56, 520, 112, 18);
+        g.fill();
+        g.stroke();
+
+        const title = addLabel(
+            node,
+            'CustomTitle',
+            `${locale.difficultyName('custom')} · ${locale.difficultySubtitle('custom')}`,
+            21,
+            Theme.cream,
+            0,
+            30,
+            520,
+            36,
+        );
+        UiFonts.titleLabel(title);
+        addLabel(
+            node,
+            'CustomMeta',
+            locale.t('menu.customMeta'),
+            14,
+            Theme.dim,
+            0,
+            2,
+            520,
+            28,
+        );
+        addLabel(node, 'CustomBest', locale.t('menu.customBest'), 13, Theme.cyan, 0, -34, 520, 24);
+
+        const press = (event: EventTouch | EventMouse): void => {
+            event.propagationStopped = true;
+            this.onCustom();
+        };
+        node.on(Node.EventType.TOUCH_END, press, this);
+        node.on(Node.EventType.MOUSE_UP, press, this);
     }
 
     dispose(): void {
